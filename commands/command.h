@@ -1,0 +1,29 @@
+#pragma once
+#include <string>
+#include <vector>
+#include <iostream>
+#include "node.h"
+
+struct ShellState {
+    Node* root;
+    Node* cwd;
+    Node* home;
+    bool running = true;
+};
+
+struct ParsedLine {
+    std::string commandName;
+    std::vector<char> options;
+    std::vector<std::string> args;
+};
+
+class Command {
+public:
+    virtual ~Command() = default;
+    virtual void execute(const ParsedLine& line, ShellState& state) = 0;
+    virtual std::string name() const = 0;
+
+protected:
+    bool hasOption(const ParsedLine& line, char opt) const;
+    Node* resolve(const std::string& path, ShellState& state);
+};
