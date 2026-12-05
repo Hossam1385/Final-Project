@@ -4,7 +4,6 @@
 #include <sstream>
 #include <algorithm>
 
-// هدرهای دستورات
 #include "commands/pwdCommand.h"
 #include "commands/cdCommand.h"
 #include "commands/lsCommand.h"
@@ -16,10 +15,9 @@
 Shell::Shell() {
     state.root = fs.getRoot();
     state.home = fs.getHome();
-    state.cwd = fs.getHome(); // start at /home/ali
+    state.cwd = fs.getHome();
     state.running = true;
 
-    // ثبت دستورات در نقشه
     commands["pwd"] = std::make_unique<PwdCommand>();
     commands["cd"] = std::make_unique<CdCommand>();
     commands["ls"] = std::make_unique<LsCommand>();
@@ -93,7 +91,6 @@ ParsedLine Shell::parse(const std::string& line) {
             token = "/home/ali" + token.substr(1);
         }
 
-        // جدا کردن گزینه‌ها
         if (token.length() > 1 && token[0] == '-') {
             for (size_t j = 1; j < token.length(); ++j) {
                 result.options.push_back(token[j]);
