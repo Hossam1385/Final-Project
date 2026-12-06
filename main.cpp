@@ -1,7 +1,10 @@
 #include <iostream>
-using namespace std;
+#include "Shell.h"
 
-int main()
-{
+int main() {
+    Shell shell;
+    
+    shell.run();
+    
     return 0;
 }

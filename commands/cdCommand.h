@@ -1,5 +1,5 @@
 #pragma once
-#include "command.h"
+#include "../command.h"
 
 class CdCommand : public Command {
 public:

@@ -1,11 +1,10 @@
 #pragma once
-
 #include <string>
 #include <vector>
 #include <map>
 #include <memory>
 #include "FileSystem.h"
-#include "commands/command.h"
+#include "command.h"
 
 class Shell {
 private:

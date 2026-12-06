@@ -1,4 +1,3 @@
-// Shell.cpp
 #include "Shell.h"
 #include <iostream>
 #include <sstream>
@@ -17,6 +16,7 @@ Shell::Shell() {
     state.home = fs.getHome();
     state.cwd = fs.getHome();
     state.running = true;
+    state.fs = &fs;
 
     commands["pwd"] = std::make_unique<PwdCommand>();
     commands["cd"] = std::make_unique<CdCommand>();

@@ -3,12 +3,14 @@
 #include <vector>
 #include <iostream>
 #include "node.h"
+#include "FileSystem.h"
 
 struct ShellState {
     Node* root;
     Node* cwd;
     Node* home;
     bool running = true;
+    FileSystem *fs;
 };
 
 struct ParsedLine {

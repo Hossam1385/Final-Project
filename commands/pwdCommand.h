@@ -1,6 +1,5 @@
-// pwdCommand.h
 #pragma once
-#include "command.h"
+#include "../command.h"
 
 class PwdCommand : public Command {
 public:
