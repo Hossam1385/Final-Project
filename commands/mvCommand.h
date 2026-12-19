@@ -26,7 +26,7 @@ public:
             destExists = false;
         }
 
-        if (sources.size() > 1 && (!destExists || destNode->type != NodeType::DIRECTORY)) {
+        if (sources.size() > 1 && (!destExists || !destNode->isDirectory())) {
             throw std::runtime_error("target '" + dest + "' is not a directory");
         }
 
@@ -38,7 +38,7 @@ public:
                 throw std::runtime_error("cannot stat '" + src + "': " + e.what());
             }
 
-            if (srcNode->name == "/" || src == "." || src == "..") {
+            if (srcNode->getName() == "/" || src == "." || src == "..") {
                 throw std::runtime_error("cannot move '" + src + "' to '" + dest + "': Device or resource busy");
             }
 
@@ -46,9 +46,9 @@ public:
             std::string targetName;
             Node* targetParent = nullptr;
 
-            if (destExists && destNode->type == NodeType::DIRECTORY) {
+            if (destExists && destNode->isDirectory()) {
                 targetParent = destNode;
-                targetName = srcNode->name;
+                targetName = srcNode->getName();
                 targetPath = dest + (dest.back() == '/' ? "" : "/") + targetName;
             } else {
                 size_t slash = dest.find_last_of('/');
@@ -57,48 +57,50 @@ public:
                 targetPath = dest;
                 try {
                     targetParent = resolve(parentPath, state);
-                    if (targetParent->type != NodeType::DIRECTORY) throw std::runtime_error(dest + ": Not a directory");
+                    if (!targetParent->isDirectory()) throw std::runtime_error(dest + ": Not a directory");
                 } catch (const std::exception&) {
                     throw std::runtime_error("cannot move '" + src + "' to '" + dest + "': No such file or directory");
                 }
             }
 
-            Node* existing = targetParent->children.count(targetName) ? targetParent->children[targetName].get() : nullptr;
+            auto& targetChildren = targetParent->getChildren();
+            Node* existing = targetChildren.count(targetName) ? targetChildren[targetName].get() : nullptr;
 
             if (srcNode == existing) {
                 throw std::runtime_error("'" + src + "' and '" + targetPath + "' are the same file");
             }
 
-            if (srcNode->type == NodeType::DIRECTORY && targetParent->isDescendantOf(srcNode)) {
+            if (srcNode->isDirectory() && targetParent->isDescendantOf(srcNode)) {
                 throw std::runtime_error("cannot move '" + src + "' to a subdirectory of itself, '" + targetPath + "'");
             }
 
             if (existing) {
-                if (srcNode->type == NodeType::DIRECTORY && existing->type != NodeType::DIRECTORY)
+                if (srcNode->isDirectory() && !existing->isDirectory())
                     throw std::runtime_error("cannot overwrite non-directory '" + targetPath + "' with directory '" + src + "'");
-                if (srcNode->type != NodeType::DIRECTORY && existing->type == NodeType::DIRECTORY)
+                if (!srcNode->isDirectory() && existing->isDirectory())
                     throw std::runtime_error("cannot overwrite directory '" + targetPath + "' with non-directory");
 
                 if (mode == 'n') continue;
                 if (mode == 'i') {
-                    std::cout << "mv: overwrite '" << targetPath << "'? ";
+                    (*state.out) << "mv: overwrite '" << targetPath << "'? ";
                     std::string ans;
-                    std::getline(std::cin, ans);
+                    std::getline(*state.in, ans);
                     if (ans.empty() || (ans[0] != 'y' && ans[0] != 'Y')) continue;
                 }
-                targetParent->children.erase(targetName);
+                targetChildren.erase(targetName);
             }
 
-            Node* oldParent = srcNode->parent;
-            auto nodePtr = std::move(oldParent->children[srcNode->name]);
-            oldParent->children.erase(srcNode->name);
+            Node* oldParent = srcNode->getParent();
+            auto& oldChildren = oldParent->getChildren();
+            auto nodePtr = std::move(oldChildren[srcNode->getName()]);
+            oldChildren.erase(srcNode->getName());
             
-            nodePtr->name = targetName;
-            nodePtr->parent = targetParent;
-            targetParent->children[targetName] = std::move(nodePtr);
+            nodePtr->setName(targetName);
+            nodePtr->setParent(targetParent);
+            targetChildren[targetName] = std::move(nodePtr);
 
             if (verbose) {
-                std::cout << "renamed '" << src << "' -> '" << targetPath << "'\n";
+                (*state.out) << "renamed '" << src << "' -> '" << targetPath << "'\n";
             }
         }
     }

@@ -7,31 +7,26 @@ FileSystem::FileSystem() {
     buildInitialFileSystem();
 }
 
-Node* FileSystem::getRoot() const {
-    return root.get();
-}
-
-Node* FileSystem::getHome() const {
-    return home;
-}
+Node* FileSystem::getRoot() const { return root.get(); }
+Node* FileSystem::getHome() const { return home; }
 
 Node* FileSystem::createDirectory(Node* parent, const std::string& name) {
-    auto dir = std::make_unique<Node>(NodeType::DIRECTORY, name, parent);
+    auto dir = std::make_unique<Directory>(name, parent);
     Node* rawPtr = dir.get();
-    parent->children[name] = std::move(dir);
+    parent->getChildren()[name] = std::move(dir);
     return rawPtr;
 }
 
 Node* FileSystem::createFile(Node* parent, const std::string& name, const std::string& content) {
-    auto file = std::make_unique<Node>(NodeType::FILE, name, parent);
-    file->content = content;
+    auto file = std::make_unique<File>(name, parent);
+    file->setContent(content);
     Node* rawPtr = file.get();
-    parent->children[name] = std::move(file);
+    parent->getChildren()[name] = std::move(file);
     return rawPtr;
 }
 
 void FileSystem::buildInitialFileSystem() {
-    root = std::make_unique<Node>(NodeType::DIRECTORY, "/");
+    root = std::make_unique<Directory>("/");
     Node* rootPtr = root.get();
 
     Node* bin = createDirectory(rootPtr, "bin");
@@ -46,19 +41,18 @@ void FileSystem::buildInitialFileSystem() {
     createFile(etc, "fstab", "/dev/sda1 / ext4 defaults 0 1\n");
     createFile(etc, "hosts", "127.0.0.1 localhost\n");
     createFile(etc, "passwd", "ali:x:1000:1000\nroot:x:0:0\n");
-
     createFile(dev, "sda1", "");
 
     home = createDirectory(homeDir, "ali");
     
-    Node* desktop = createDirectory(home, "Desktop");
+    createDirectory(home, "Desktop");
     Node* documents = createDirectory(home, "Documents");
-    Node* downloads = createDirectory(home, "Downloads");
-    Node* pictures = createDirectory(home, "Pictures");
+    createDirectory(home, "Downloads");
+    createDirectory(home, "Pictures");
     Node* lab = createDirectory(home, "lab");
     Node* src = createDirectory(home, "src");
-    Node* milad = createDirectory(home, "milad");
-    Node* reza = createDirectory(home, "reza");
+    createDirectory(home, "milad");
+    createDirectory(home, "reza");
 
     createFile(home, ".bashrc", "# bashrc\n");
     createFile(home, ".hidden", "");
@@ -113,36 +107,32 @@ Node* FileSystem::resolve(const std::string& path, Node* cwd) const {
         const std::string& part = parts[i];
         
         if (part == "..") {
-            if (current->parent != nullptr) {
-                current = current->parent;
+            if (current->getParent() != nullptr) {
+                current = current->getParent();
             }
         } else {
-            auto it = current->children.find(part);
-            if (it == current->children.end()) {
+            auto& children = current->getChildren();
+            auto it = children.find(part);
+            if (it == children.end()) {
                 throw std::runtime_error("No such file or directory");
             }
-            
             current = it->second.get();
-
             if (current->isFile() && i < parts.size() - 1) {
                 throw std::runtime_error("Not a directory");
             }
         }
     }
-
     return current;
 }
 
 std::string FileSystem::getAbsolutePath(Node* node) const {
     if (node == root.get()) return "/";
-    
     std::vector<std::string> parts;
     Node* curr = node;
     while (curr != nullptr && curr != root.get()) {
-        parts.push_back(curr->name);
-        curr = curr->parent;
+        parts.push_back(curr->getName());
+        curr = curr->getParent();
     }
-
     std::string result = "";
     for (int i = parts.size() - 1; i >= 0; --i) {
         result += "/" + parts[i];
@@ -153,7 +143,6 @@ std::string FileSystem::getAbsolutePath(Node* node) const {
 std::string FileSystem::getDisplayPath(Node* node) const {
     std::string absPath = getAbsolutePath(node);
     std::string homePath = getAbsolutePath(home);
-
     if (absPath == homePath) return "~";
     if (absPath.find(homePath + "/") == 0) {
         return "~" + absPath.substr(homePath.length());

@@ -10,9 +10,9 @@
 #include "commands/mvCommand.h"
 #include "commands/nanoCommand.h"
 #include "commands/exitCommand.h"
+#include "commands/bigDashColorCommand.h"
 
 namespace {
-
 bool globMatch(const std::string& pattern, const std::string& name) {
     size_t p = 0, s = 0;
     while (p < pattern.size()) {
@@ -64,15 +64,16 @@ bool containsWildcard(const std::string& str) {
            str.find('?') != std::string::npos ||
            str.find('[') != std::string::npos;
 }
-
 } // namespace
 
-Shell::Shell() {
+Shell::Shell(std::istream& in, std::ostream& out) {
     state.root = fs.getRoot();
     state.home = fs.getHome();
     state.cwd = fs.getHome();
     state.running = true;
     state.fs = &fs;
+    state.in = &in;
+    state.out = &out;
 
     commands["pwd"] = std::make_unique<PwdCommand>();
     commands["cd"] = std::make_unique<CdCommand>();
@@ -81,37 +82,34 @@ Shell::Shell() {
     commands["mv"] = std::make_unique<MvCommand>();
     commands["nano"] = std::make_unique<NanoCommand>();
     commands["exit"] = std::make_unique<ExitCommand>();
+    commands["BigDash-color"] = std::make_unique<BigDashColorCommand>();
 }
 
 std::string Shell::getPrompt() const {
     std::string path = fs.getDisplayPath(state.cwd);
+    if (state.colorEnabled) {
+        return "\033[1;32mali@linux-sim\033[0m:\033[1;34m" + path + "\033[0m$ ";
+    }
     return "ali@linux-sim:" + path + "$ ";
 }
 
 void Shell::run() {
     std::string line;
     while (state.running) {
-        std::cout << getPrompt() << std::flush;
-        if (!std::getline(std::cin, line)) {
-            break;
-        }
-
+        (*state.out) << getPrompt() << std::flush;
+        if (!std::getline(*state.in, line)) break;
         if (line.empty()) continue;
-
         try {
             ParsedLine parsed = parse(line);
             if (parsed.commandName.empty()) continue;
-
             parsed.args = expandWildcards(parsed.args);
-
             auto it = commands.find(parsed.commandName);
             if (it == commands.end()) {
                 throw std::runtime_error("bash: " + parsed.commandName + ": command not found");
             }
-
             it->second->execute(parsed, state);
         } catch (const std::exception& e) {
-            std::cout << e.what() << std::endl;
+            (*state.out) << e.what() << std::endl;
         }
     }
 }
@@ -121,13 +119,8 @@ std::vector<std::string> Shell::tokenize(const std::string& line) {
     std::string current;
     for (char c : line) {
         if (c == ' ' || c == '\t') {
-            if (!current.empty()) {
-                tokens.push_back(current);
-                current.clear();
-            }
-        } else {
-            current += c;
-        }
+            if (!current.empty()) { tokens.push_back(current); current.clear(); }
+        } else current += c;
     }
     if (!current.empty()) tokens.push_back(current);
     return tokens;
@@ -135,63 +128,31 @@ std::vector<std::string> Shell::tokenize(const std::string& line) {
 
 std::vector<std::string> Shell::expandWildcards(const std::vector<std::string>& args) {
     std::vector<std::string> result;
-
     for (const auto& arg : args) {
-        if (!containsWildcard(arg)) {
-            result.push_back(arg);
-            continue;
-        }
-
-        std::string dirPart = ".";
-        std::string patPart = arg;
+        if (!containsWildcard(arg)) { result.push_back(arg); continue; }
+        std::string dirPart = ".", patPart = arg, prefix;
         bool hasSlash = false;
-        std::string prefix;
-
         size_t slash = arg.find_last_of('/');
         if (slash != std::string::npos) {
             hasSlash = true;
-            if (slash == 0) {
-                dirPart = "/";
-                prefix = "";
-            } else {
-                dirPart = arg.substr(0, slash);
-                prefix = dirPart + "/";
-            }
+            if (slash == 0) { dirPart = "/"; prefix = ""; }
+            else { dirPart = arg.substr(0, slash); prefix = dirPart + "/"; }
             patPart = arg.substr(slash + 1);
         }
-
         Node* dirNode = nullptr;
-        try {
-            dirNode = state.fs->resolve(dirPart, state.cwd);
-        } catch (...) {
-            result.push_back(arg);
-            continue;
-        }
-
-        if (!dirNode || dirNode->type != NodeType::DIRECTORY) {
-            result.push_back(arg);
-            continue;
-        }
-
+        try { dirNode = state.fs->resolve(dirPart, state.cwd); } catch (...) { result.push_back(arg); continue; }
+        if (!dirNode || !dirNode->isDirectory()) { result.push_back(arg); continue; }
         std::vector<std::string> matches;
-        for (const auto& child : dirNode->children) {
+        for (const auto& child : dirNode->getChildren()) {
             const std::string& name = child.first;
             if (name.empty()) continue;
             if (name[0] == '.' && (patPart.empty() || patPart[0] != '.')) continue;
-            if (globMatch(patPart, name)) {
-                matches.push_back(hasSlash ? prefix + name : name);
-            }
+            if (globMatch(patPart, name)) matches.push_back(hasSlash ? prefix + name : name);
         }
-
         std::sort(matches.begin(), matches.end());
-
-        if (matches.empty()) {
-            result.push_back(arg);
-        } else {
-            for (const auto& m : matches) result.push_back(m);
-        }
+        if (matches.empty()) result.push_back(arg);
+        else for (const auto& m : matches) result.push_back(m);
     }
-
     return result;
 }
 
@@ -199,26 +160,14 @@ ParsedLine Shell::parse(const std::string& line) {
     ParsedLine result;
     std::vector<std::string> tokens = tokenize(line);
     if (tokens.empty()) return result;
-
     result.commandName = tokens[0];
-
     for (size_t i = 1; i < tokens.size(); ++i) {
         std::string token = tokens[i];
-        
-        if (token == "~") {
-            token = "/home/ali";
-        } else if (token.find("~/") == 0) {
-            token = "/home/ali" + token.substr(1);
-        }
-
+        if (token == "~") token = "/home/ali";
+        else if (token.find("~/") == 0) token = "/home/ali" + token.substr(1);
         if (token.length() > 1 && token[0] == '-') {
-            for (size_t j = 1; j < token.length(); ++j) {
-                result.options.push_back(token[j]);
-            }
-        } else {
-            result.args.push_back(token);
-        }
+            for (size_t j = 1; j < token.length(); ++j) result.options.push_back(token[j]);
+        } else result.args.push_back(token);
     }
-    
     return result;
 }
