@@ -11,6 +11,62 @@
 #include "commands/nanoCommand.h"
 #include "commands/exitCommand.h"
 
+namespace {
+
+bool globMatch(const std::string& pattern, const std::string& name) {
+    size_t p = 0, s = 0;
+    while (p < pattern.size()) {
+        char c = pattern[p];
+        if (c == '*') {
+            while (p < pattern.size() && pattern[p] == '*') ++p;
+            if (p == pattern.size()) return true;
+            for (size_t i = s; i <= name.size(); ++i) {
+                if (globMatch(pattern.substr(p), name.substr(i))) return true;
+            }
+            return false;
+        } else if (c == '?') {
+            if (s >= name.size()) return false;
+            ++p; ++s;
+        } else if (c == '[') {
+            if (s >= name.size()) return false;
+            size_t close = pattern.find(']', p + 1);
+            if (close == std::string::npos) {
+                if (name[s] != '[') return false;
+                ++p; ++s;
+                continue;
+            }
+            bool negate = (p + 1 < close && (pattern[p + 1] == '!' || pattern[p + 1] == '^'));
+            size_t start = p + 1 + (negate ? 1 : 0);
+            bool matched = false;
+            char ch = name[s];
+            for (size_t i = start; i < close; ++i) {
+                if (i + 2 < close && pattern[i + 1] == '-') {
+                    if (ch >= pattern[i] && ch <= pattern[i + 2]) matched = true;
+                    i += 2;
+                } else {
+                    if (ch == pattern[i]) matched = true;
+                }
+            }
+            if (negate) matched = !matched;
+            if (!matched) return false;
+            p = close + 1;
+            ++s;
+        } else {
+            if (s >= name.size() || name[s] != c) return false;
+            ++p; ++s;
+        }
+    }
+    return s == name.size();
+}
+
+bool containsWildcard(const std::string& str) {
+    return str.find('*') != std::string::npos ||
+           str.find('?') != std::string::npos ||
+           str.find('[') != std::string::npos;
+}
+
+} // namespace
+
 Shell::Shell() {
     state.root = fs.getRoot();
     state.home = fs.getHome();
@@ -37,7 +93,7 @@ void Shell::run() {
     while (state.running) {
         std::cout << getPrompt() << std::flush;
         if (!std::getline(std::cin, line)) {
-            break; // EOF
+            break;
         }
 
         if (line.empty()) continue;
@@ -45,6 +101,8 @@ void Shell::run() {
         try {
             ParsedLine parsed = parse(line);
             if (parsed.commandName.empty()) continue;
+
+            parsed.args = expandWildcards(parsed.args);
 
             auto it = commands.find(parsed.commandName);
             if (it == commands.end()) {
@@ -73,6 +131,68 @@ std::vector<std::string> Shell::tokenize(const std::string& line) {
     }
     if (!current.empty()) tokens.push_back(current);
     return tokens;
+}
+
+std::vector<std::string> Shell::expandWildcards(const std::vector<std::string>& args) {
+    std::vector<std::string> result;
+
+    for (const auto& arg : args) {
+        if (!containsWildcard(arg)) {
+            result.push_back(arg);
+            continue;
+        }
+
+        std::string dirPart = ".";
+        std::string patPart = arg;
+        bool hasSlash = false;
+        std::string prefix;
+
+        size_t slash = arg.find_last_of('/');
+        if (slash != std::string::npos) {
+            hasSlash = true;
+            if (slash == 0) {
+                dirPart = "/";
+                prefix = "";
+            } else {
+                dirPart = arg.substr(0, slash);
+                prefix = dirPart + "/";
+            }
+            patPart = arg.substr(slash + 1);
+        }
+
+        Node* dirNode = nullptr;
+        try {
+            dirNode = state.fs->resolve(dirPart, state.cwd);
+        } catch (...) {
+            result.push_back(arg);
+            continue;
+        }
+
+        if (!dirNode || dirNode->type != NodeType::DIRECTORY) {
+            result.push_back(arg);
+            continue;
+        }
+
+        std::vector<std::string> matches;
+        for (const auto& child : dirNode->children) {
+            const std::string& name = child.first;
+            if (name.empty()) continue;
+            if (name[0] == '.' && (patPart.empty() || patPart[0] != '.')) continue;
+            if (globMatch(patPart, name)) {
+                matches.push_back(hasSlash ? prefix + name : name);
+            }
+        }
+
+        std::sort(matches.begin(), matches.end());
+
+        if (matches.empty()) {
+            result.push_back(arg);
+        } else {
+            for (const auto& m : matches) result.push_back(m);
+        }
+    }
+
+    return result;
 }
 
 ParsedLine Shell::parse(const std::string& line) {
