@@ -16,6 +16,11 @@ public:
             }
         }
 
+        auto endsWith = [](const std::string& s, const std::string& suffix) {
+            return s.size() >= suffix.size() &&
+                   s.compare(s.size() - suffix.size(), suffix.size(), suffix) == 0;
+        };
+
         for (size_t i = 0; i < line.args.size(); ++i) {
             Node* n = nodes[i];
             std::string type;
@@ -23,7 +28,7 @@ public:
                 type = "directory";
             } else if (n->content.empty()) {
                 type = "empty";
-            } else if (n->name.size() >= 4 && (n->name.substr(n->name.size()-4) == ".cpp" || n->name.substr(n->name.size()-2) == ".h")) {
+            } else if (endsWith(n->name, ".cpp") || endsWith(n->name, ".h")) {
                 type = "C++ source, ASCII text";
             } else {
                 type = "ASCII text";
