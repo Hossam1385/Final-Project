@@ -17,7 +17,7 @@ public:
         } catch (const std::exception&) {
             resolved = false;
         }
-        if (resolved && existingNode->type == NodeType::DIRECTORY) {
+        if (resolved && existingNode->isDirectory()) {
             throw std::runtime_error(path + ": Is a directory");
         }
 
@@ -25,7 +25,7 @@ public:
         std::string input;
         bool saved = false;
 
-        while (std::getline(std::cin, input)) {
+        while (std::getline(*state.in, input)) {
             if (input == ":wq") {
                 saved = true;
                 break;
@@ -38,7 +38,7 @@ public:
         if (!saved) return;
 
         if (resolved) {
-            existingNode->content += newContent;
+            existingNode->appendContent(newContent);
             return;
         }
 
@@ -52,13 +52,13 @@ public:
         Node* parent = nullptr;
         try {
             parent = resolve(parentPath, state);
-            if (parent->type != NodeType::DIRECTORY)
+            if (!parent->isDirectory())
                 throw std::runtime_error(path + ": Not a directory");
         } catch (const std::exception&) {
             throw std::runtime_error(path + ": No such file or directory");
         }
-        auto newNode = std::make_unique<Node>(NodeType::FILE, fileName, parent);
-        newNode->content = newContent;
-        parent->children[fileName] = std::move(newNode);
+        auto newNode = std::make_unique<File>(fileName, parent);
+        newNode->setContent(newContent);
+        parent->getChildren()[fileName] = std::move(newNode);
     }
 };

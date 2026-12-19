@@ -24,16 +24,16 @@ public:
         for (size_t i = 0; i < line.args.size(); ++i) {
             Node* n = nodes[i];
             std::string type;
-            if (n->type == NodeType::DIRECTORY) {
+            if (n->isDirectory()) {
                 type = "directory";
-            } else if (n->content.empty()) {
+            } else if (n->getContent().empty()) {
                 type = "empty";
-            } else if (endsWith(n->name, ".cpp") || endsWith(n->name, ".h")) {
+            } else if (endsWith(n->getName(), ".cpp") || endsWith(n->getName(), ".h")) {
                 type = "C++ source, ASCII text";
             } else {
                 type = "ASCII text";
             }
-            std::cout << line.args[i] << ": " << type << std::endl;
+            (*state.out) << line.args[i] << ": " << type << std::endl;
         }
     }
 };

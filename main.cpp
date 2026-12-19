@@ -2,9 +2,7 @@
 #include "Shell.h"
 
 int main() {
-    Shell shell;
-    
+    Shell shell(std::cin, std::cout);
     shell.run();
-    
     return 0;
 }

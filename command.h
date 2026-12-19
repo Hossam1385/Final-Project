@@ -6,11 +6,14 @@
 #include "FileSystem.h"
 
 struct ShellState {
-    Node* root;
-    Node* cwd;
-    Node* home;
+    Node* root = nullptr;
+    Node* cwd = nullptr;
+    Node* home = nullptr;
     bool running = true;
-    FileSystem *fs;
+    FileSystem* fs = nullptr;
+    std::istream* in = &std::cin;
+    std::ostream* out = &std::cout;
+    bool colorEnabled = false;
 };
 
 struct ParsedLine {

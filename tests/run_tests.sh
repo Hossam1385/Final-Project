@@ -70,7 +70,9 @@ assert_not_contains "wildcard [!] excludes char" "ls [!a]*.txt\nexit\n" "a.txt"
 assert_contains "cd to file reports error" "cd notes.txt\nexit\n" "notes.txt: Not a directory"
 assert_contains "exit with argument reports error" "exit extra\nexit\n" "too many arguments"
 assert_contains "unknown command reports error" "unknowncmd\nexit\n" "command not found"
-
+assert_contains "BigDash-color enables ANSI color" "BigDash-color on\nls\nexit\n" $'\033['
+assert_not_contains "default output has no ANSI color" "ls\nexit\n" $'\033['
+assert_contains "BigDash-color invalid arg reports error" "BigDash-color maybe\nexit\n" "invalid argument"
 echo "----------------------------------------"
 echo "Total: $((PASS + FAIL)) | Passed: $PASS | Failed: $FAIL"
 [ "$FAIL" -eq 0 ]

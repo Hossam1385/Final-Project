@@ -12,17 +12,17 @@ public:
         std::vector<std::string> parts;
         Node* curr = state.cwd;
         while (curr != nullptr && curr != state.root) {
-            parts.push_back(curr->name);
-            curr = curr->parent;
+            parts.push_back(curr->getName());
+            curr = curr->getParent();
         }
         if (curr == state.root && parts.empty()) {
-            std::cout << "/" << std::endl;
+            (*state.out) << "/" << std::endl;
             return;
         }
-        std::cout << "/";
+        (*state.out) << "/";
         for (int i = parts.size() - 1; i >= 0; --i) {
-            std::cout << parts[i] << (i == 0 ? "" : "/");
+            (*state.out) << parts[i] << (i == 0 ? "" : "/");
         }
-        std::cout << std::endl;
+        (*state.out) << std::endl;
     }
 };

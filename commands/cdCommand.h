@@ -14,7 +14,7 @@ public:
         } catch (const std::exception& e) {
             throw std::runtime_error(target + ": " + e.what());
         }
-        if (node->type != NodeType::DIRECTORY) {
+        if (!node->isDirectory()) {
             throw std::runtime_error(target + ": Not a directory");
         }
         state.cwd = node;
